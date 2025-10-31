@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Resource Gatherer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Recursive:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <style>
+        :root {
+            /* New Light Theme */
+            --bg-color: #F8F9FA; /* Very light gray background */
+            --text-color: #212529; /* Dark text for readability */
+            --text-muted-color: #6C757D; /* Muted gray text */
+            --secondary-container: #DEE2E6; /* Gray 300 for borders */
+
+            /* Scheme 1 (Blue) */
+            --primary-border: #4E88E7;
+            --primary-fill: #EDF4FF;
+            
+            /* Scheme 2 (Green) */
+            --secondary-border: #3CC583;
+            --secondary-fill: #E3FFF2;
+
+            /* Scheme 3 (Lime) */
+            --tertiary-border: #92BD39;
+            --tertiary-fill: #F4FFDC;
+            
+            /* Status Colors */
+            --danger-color: #F43F5E; /* Rose 500 */
+            --mud-color: #8D6E63; /* Brown 400 */
+            --success-color: #10B981; /* Emerald 500 */
+            --warning-color: #F59E0B; /* Amber 500 */
+            --target-color: #A855F7; /* Purple 500 */
+            --accent-color: #4E88E7; /* Use the primary blue as the main accent */
+            
+            --path-color: rgba(78, 136, 231, 0.4);
+            --grid-bg: #E3FFF2; /* White grid background */
+            --grid-cell-border: #92BD39; /* Light gray for grid lines */
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 2rem;
+            background-color: var(--bg-color);
+            font-family: 'Poppins', sans-serif;
+            color: var(--text-color);
+            box-sizing: border-box;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1600px;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        header { text-align: center; }
+        header h1 { font-family: 'Recursive', sans-serif; font-size: 2.8rem; font-weight: 700; color: var(--text-color); margin: 0; }
+        header p { font-size: 1.1rem; color: var(--text-muted-color); margin-top: 0.5rem; }
+
+        .main-content {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .game-area {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1.5rem;
+            background-color: var(--primary-fill);
+            padding: 2rem;
+            border-radius: 16px;
+            border: 2px solid var(--primary-border);
+        }
+        
+        .game-stats { width: 100%; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; background-color: #FFFFFF; padding: 1rem; border-radius: 12px; text-align: center; border: 1px solid var(--primary-border); }
+        .stat { font-size: 1rem; }
+        .stat-label { font-size: 0.8rem; color: var(--text-muted-color); display: block; }
+        .stat-value { font-size: 1.5rem; font-weight: 600; color: var(--accent-color); }
+        .stat-value.high-score { color: var(--warning-color); }
+        .stat-value.target-score { color: var(--target-color); }
+
+        .cost-bar-container { width: 100%; height: 10px; background-color: var(--bg-color); border-radius: 5px; overflow: hidden; margin-top: -1rem; margin-bottom: 0.5rem; }
+        #cost-bar { width: 0%; height: 100%; background-color: var(--accent-color); transition: width 0.2s ease-out; }
+
+        #game-container {
+            display: grid;
+            border: 2px solid var(--accent-color); /* Make border pop */
+            position: relative;
+            background-color: var(--grid-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            /* Add a subtle glow */
+            box-shadow: 0 0 10px rgba(78, 136, 231, 0.2), 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .cell {
+            width: 45px;
+            height: 45px;
+            /* Use bg color for borders to create a "gap" effect */
+            border-right: 1px solid var(--grid-cell-border);
+            border-bottom: 1px solid var(--grid-cell-border);
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background-color 0.2s ease, transform 0.2s ease;
+            font-size: 28px;
+            position: relative;
+        }
+        .cell .item-icon, .cell .agent-icon { position: absolute; z-index: 2; pointer-events: none; }
+        .cell .path-overlay { position: absolute; width: 100%; height: 100%; background-color: var(--path-color); opacity: 0; transition: opacity 0.2s; z-index: 1; pointer-events: none; }
+        .cell .path-overlay.active { opacity: 1; }
+        .cell .goal-pointer { position: absolute; font-size: 18px; opacity: 0.8; transition: transform 0.3s ease-out; z-index: 3; pointer-events: none; }
+
+        .cell .agent-icon { transition: transform 0.15s ease-out; }
+        .cell.mud { background-color: var(--mud-color); }
+        /* Use warning color for holding cells */
+        .cell.holding-cell { background-color: rgba(245, 158, 11, 0.2); border-radius: 50%; }
+        .cell.holding-golden-cell { background-color: rgba(245, 158, 11, 0.35); border-radius: 50%; }
+        
+        #path-cost-tooltip { position: fixed; background-color: rgba(0,0,0,0.8); color: white; padding: 5px 10px; border-radius: 5px; font-size: 0.9rem; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 20; }
+
+        /* Animations */
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+        .shake-animation { animation: shake 0.3s ease-in-out; }
+        /* Update glow to use new accent color */
+        @keyframes glow { 0% { box-shadow: 0 0 5px var(--accent-color); } 50% { box-shadow: 0 0 20px var(--accent-color), 0 0 30px var(--accent-color); } 100% { box-shadow: 0 0 5px var(--accent-color); } }
+        .glow-animation { animation: glow 0.5s ease-in-out; }
+        @keyframes particle-burst {
+            from { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0); opacity: 0; }
+        }
+        .particle { position: fixed; background-color: var(--warning-color); width: 8px; height: 8px; border-radius: 50%; animation-name: particle-burst; animation-duration: 0.7s; animation-timing-function: ease-out; z-index: 30; pointer-events: none; }
+
+        #controls { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+        .controls-row { display: flex; align-items: center; gap: 1.5rem; }
+        .button { 
+            padding: 0.6rem 1.2rem; 
+            border: none; 
+            font-family: 'Poppins', sans-serif; 
+            font-weight: 600; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            transition: all 0.2s; 
+            display: flex; 
+            align-items: center; 
+            gap: 0.5rem;
+            /* Added styling */
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            background-color: #FFFFFF;
+            color: var(--text-color);
+            border: 1px solid var(--secondary-container);
+        }
+        .button:active { transform: scale(0.98); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        
+        #restart-button { 
+            background-color: var(--accent-color); 
+            color: #FFFFFF; /* White text */
+            /* Add button glow */
+            box-shadow: 0 0 10px rgba(78, 136, 231, 0.7);
+            border: none;
+        }
+        #restart-button:hover { 
+            background-color: #639BF7; /* Lighter blue */
+            box-shadow: 0 0 15px rgba(78, 136, 231, 1);
+        }
+        .cost-setting { display: flex; align-items: center; gap: 0.5rem; }
+        .cost-setting label { font-weight: 600; }
+        .cost-setting input { width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--secondary-container); background-color: #FFFFFF; color: var(--text-color); font-family: 'Poppins'; text-align: center; }
+        
+        #game-rules ul { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+        
+        .sidebar { flex-basis: 400px; flex-grow: 0; min-width: 350px; display: flex; flex-direction: column; gap: 1rem; }
+        .log-container { min-height: 500px; }
+        
+        .log-button { background-color: #FFFFFF; color: var(--text-color); border: 1px solid var(--secondary-border); }
+        .log-button:hover { background-color: var(--secondary-border); color: #FFFFFF; } /* Make hover more distinct */
+        #clear-logs-button { background-color: var(--danger-color); color: white; border: none; }
+        #clear-logs-button:hover { background-color: #F87171; } /* Lighter danger */
+        
+        #game-rules { width: 100%; background-color: var(--tertiary-fill); padding: 1rem 1.5rem; border-radius: 12px; border: 2px solid var(--tertiary-border); }
+        #game-rules h2 { text-align: center; margin-top: 0; margin-bottom: 1rem; color: var(--text-color); font-size: 1.2rem; }
+        #game-rules ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem 1.5rem; }
+        #game-rules li { font-size: 0.9rem; color: var(--text-muted-color); }
+        #game-rules li strong { color: var(--text-color); }
+        
+        .sidebar-header { display: flex; justify-content: space-between; align-items: center; }
+        .sidebar-header h2 { text-align: center; font-size: 1.5rem; font-weight: 600; color: var(--text-color); margin: 0; }
+        .sidebar-header .button-group { display: flex; gap: 0.5rem; }
+        
+        .log-container { 
+            background-color: var(--secondary-fill); /* Use secondary fill */
+            font-family: 'Poppins', sans-serif; /* Change font */
+            font-size: 0.85rem; 
+            padding: 1.5rem; 
+            border-radius: 16px; 
+            border: 2px solid var(--secondary-border); /* Use secondary border */
+            white-space: pre-wrap; 
+            word-wrap: break-word; 
+            overflow-y: auto; 
+            flex-grow: 1; 
+            color: var(--text-color);
+        }
+        #event-log { padding: 0; font-family: 'Poppins', sans-serif; }
+        
+        /* Update event log colors */
+        .event-entry { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; margin-bottom: 0.5rem; border-radius: 6px; animation: fadeIn 0.5s ease; }
+        .event-entry.score-plus { background-color: rgba(16, 185, 129, 0.1); border-left: 3px solid var(--success-color); }
+        .event-entry.cost-minus { background-color: rgba(244, 63, 94, 0.1); border-left: 3px solid var(--danger-color); }
+        .event-entry.action-info { background-color: rgba(245, 158, 11, 0.1); border-left: 3px solid var(--warning-color); }
+        .event-entry.target-reached { background-color: rgba(168, 85, 247, 0.1); border-left: 3px solid var(--target-color); }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        #focus-message { 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: center; 
+            align-items: center; 
+            /* Use new bg color */
+            background-color: rgba(237, 244, 255, 0.95); 
+            color: var(--text-color); 
+            padding: 10px; 
+            font-size: 1.5rem; 
+            font-weight: 600; 
+            text-align: center; 
+            z-index: 10; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            transition: opacity 0.3s ease; 
+        }
+        #focus-message.hidden { opacity: 0; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>Interactive Resource Gatherer</h1>
+            <p>Play the game to generate a dataset for the DRL agent.</p>
+        </header>
+
+        <div class="main-content">
+            <div class="game-area">
+                <div class="game-stats">
+                    <div class="stat"><span class="stat-label">Score</span><span id="score-value" class="stat-value">0</span></div>
+                    <div class="stat"><span class="stat-label">Target Score</span><span id="benchmark-score-value" class="stat-value target-score">0</span></div>
+                    <div class="stat"><span class="stat-label">High Score</span><span id="high-score-value" class="stat-value high-score">0</span></div>
+                    <div class="stat"><span class="stat-label">Cost Budget</span><span id="goal-value" class="stat-value">200</span></div>
+                    <div class="stat"><span class="stat-label">Cost (Steps)</span><span id="steps-value" class="stat-value">0</span></div>
+                </div>
+                 <div class="cost-bar-container"><div id="cost-bar"></div></div>
+                <div id="game-container">
+                    <div id="focus-message"><span id="focus-message-text">Click to Begin</span><span id="focus-message-subtext"></span></div>
+                    <div id="path-cost-tooltip"></div>
+                </div>
+                <div id="controls">
+                     <div class="controls-row">
+                         <div class="cost-setting"><label for="cost-budget-input">Set Cost Budget:</label><input type="number" id="cost-budget-input" value="200" min="50" max="1000" step="10"></div>
+                         <button id="restart-button" class="button">🚀 Start New Game</button>
+                         <button id="mute-button" class="button">🔊</button>
+                     </div>
+                </div>
+                <div id="game-rules">
+                    <h2>Game Rules</h2>
+                    <ul>
+                        <li><strong>Goal:</strong> Beat the <strong>Target Score</strong> within the budget.</li>
+                        <li><strong>Path Preview:</strong> Hover over a resource to see the path and its cost.</li>
+                        <li><strong>Goal Pointer:</strong> An arrow appears when holding a resource, pointing to the base.</li>
+                        <li><strong>Normal Tree (🌳):</strong> Delivers <strong>+1</strong> score.</li>
+                        <li><strong>Golden Tree (🌟):</strong> Delivers <strong>+5</strong> score.</li>
+                        <li><strong>Grass Tile:</strong> Movement costs <strong>1</strong> step.</li>
+                        <li><strong>Mud Tile (Brown):</strong> Movement costs <strong>3</strong> steps.</li>
+                    </ul>
+                </div>
+            </div>
+
+             <div class="sidebar">
+                 <div class="sidebar-header"><h2>Event Log (Reward Matrix)</h2></div>
+                 <div id="event-log" class="log-container"></div>
+             </div>
+
+            <div class="sidebar">
+                <div class="sidebar-header">
+                    <h2>State-Action Logs</h2>
+                    <div class="button-group">
+                        <button id="download-csv-button" class="button log-button">Download CSV</button>
+                        <button id="clear-logs-button" class="button">Clear</button>
+                    </div>
+                </div>
+                <div id="log-data" class="log-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Configuration ---
+        const GRID_SIZE = 10;
+        const CELL_SIZE = 45;
+        const NUM_NORMAL_RESOURCES = 4;
+        const NUM_GOLDEN_RESOURCES = 1;
+        const NUM_MUD_PATCHES = 15;
+        const GRASS_COST = 1;
+        const MUD_COST = 3;
+        const NORMAL_TREE_VALUE = 1;
+        const GOLDEN_TREE_VALUE = 5;
+        const BENCHMARK_COST_PER_POINT = 18;
+
+        // --- Game State & UI References ---
+        let agent, resources, mud_patches, base, stateLog, currentLogId, score, stepCost, isGameActive, episodeId;
+        let MAX_COST, highScore, benchmarkScore;
+        let cellsCache;
+        let isMuted = false;
+        let hoveredResourceIndex = null;
+        const scoreValueEl = document.getElementById('score-value');
+        const highScoreValueEl = document.getElementById('high-score-value');
+        const benchmarkScoreValueEl = document.getElementById('benchmark-score-value');
+        const goalValueEl = document.getElementById('goal-value');
+        const stepsValueEl = document.getElementById('steps-value');
+        const costBarEl = document.getElementById('cost-bar');
+        const focusMessageEl = document.getElementById('focus-message');
+        const costBudgetInputEl = document.getElementById('cost-budget-input');
+        const eventLogEl = document.getElementById('event-log');
+        const muteButton = document.getElementById('mute-button');
+        const gameContainer = document.getElementById('game-container');
+        const pathCostTooltip = document.getElementById('path-cost-tooltip');
+
+        // --- Sound Synthesis (Tone.js) ---
+        const sounds = {
+            moveGrass: new Tone.Synth({ oscillator: { type: "sine" }, envelope: { attack: 0.005, decay: 0.1, sustain: 0.05, release: 0.1 } }).toDestination(),
+            moveMud: new Tone.Synth({ oscillator: { type: "sawtooth" }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination(),
+            collectNormal: new Tone.Synth({ oscillator: { type: "triangle" }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.2, release: 0.2 } }).toDestination(),
+            collectGolden: new Tone.Synth({ oscillator: { type: "square" }, envelope: { attack: 0.01, decay: 0.4, sustain: 0.3, release: 0.4 } }).toDestination(),
+            deliver: new Tone.Synth({ oscillator: { type: "sine" }, envelope: { attack: 0.01, decay: 0.5, sustain: 0.2, release: 0.5 } }).toDestination(),
+            gameOver: new Tone.Synth({ oscillator: { type: "fmsine" }, envelope: { attack: 0.1, decay: 1, sustain: 0.1, release: 1 } }).toDestination(),
+            targetReached: new Tone.Synth({ oscillator: { type: "sine" }, envelope: { attack: 0.01, decay: 0.3, sustain: 0.1, release: 0.3 } }).toDestination(),
+        };
+        function playSound(sound, note, duration = '16n') { if (!isMuted && Tone.context.state === 'running') sound.triggerAttackRelease(note, duration); }
+
+        // --- Utility Functions & Game Setup ---
+        function calculateBenchmark(cost) { return Math.floor(cost / BENCHMARK_COST_PER_POINT); }
+        function getSafeRandomPosition() { const min = 2, max = GRID_SIZE - 3; return { x: Math.floor(Math.random() * (max - min + 1)) + min, y: Math.floor(Math.random() * (max - min + 1)) + min }; }
+        function getEmptyCell() { let x, y; do { x = Math.floor(Math.random() * GRID_SIZE); y = Math.floor(Math.random() * GRID_SIZE); } while (isOccupied(x, y)); return { x, y }; }
+        function isOccupied(x, y, checkAgent = true) { if (checkAgent && agent && agent.x === x && agent.y === y) return true; if (base && base.x === x && base.y === y) return true; if (resources && resources.some(r => r.x === x && r.y === y)) return true; if (mud_patches && mud_patches.some(m => m.x === x && m.y === y)) return true; return false; }
+        function generateMud() { mud_patches = []; for (let i = 0; i < NUM_MUD_PATCHES; i++) mud_patches.push(getEmptyCell()); }
+        function generateResources() {
+            resources = [];
+            for (let i = 0; i < NUM_NORMAL_RESOURCES; i++) { const pos = getEmptyCell(); resources.push({ ...pos, type: 'normal', value: NORMAL_TREE_VALUE }); }
+            for (let i = 0; i < NUM_GOLDEN_RESOURCES; i++) { const pos = getEmptyCell(); resources.push({ ...pos, type: 'golden', value: GOLDEN_TREE_VALUE }); }
+        }
+
+        // --- A* Pathfinding ---
+        function findPath(start, goal) {
+            const openSet = [{ ...start, f: heuristic(start, goal), g: 0 }];
+            const cameFrom = new Map();
+            const gScore = new Map([[`${start.x},${start.y}`, 0]]);
+
+            while (openSet.length > 0) {
+                let lowestFIndex = 0;
+                for (let i = 1; i < openSet.length; i++) {
+                    if (openSet[i].f < openSet[lowestFIndex].f) {
+                        lowestFIndex = i;
+                    }
+                }
+                const current = openSet.splice(lowestFIndex, 1)[0];
+
+                if (current.x === goal.x && current.y === goal.y) {
+                    return { path: reconstructPath(cameFrom, current), cost: gScore.get(`${current.x},${current.y}`) || 0 };
+                }
+
+                const neighbors = [{x: 0, y: -1}, {x: 0, y: 1}, {x: -1, y: 0}, {x: 1, y: 0}];
+                for (const n of neighbors) {
+                    const neighbor = { x: current.x + n.x, y: current.y + n.y };
+                    if (neighbor.x < 0 || neighbor.x >= GRID_SIZE || neighbor.y < 0 || neighbor.y >= GRID_SIZE) continue;
+
+                    const cost = mud_patches.some(m => m.x === neighbor.x && m.y === neighbor.y) ? MUD_COST : GRASS_COST;
+                    const tentativeGScore = (gScore.get(`${current.x},${current.y}`) || 0) + cost;
+                    
+                    if (tentativeGScore < (gScore.get(`${neighbor.x},${neighbor.y}`) || Infinity)) {
+                        cameFrom.set(`${neighbor.x},${neighbor.y}`, current);
+                        gScore.set(`${neighbor.x},${neighbor.y}`, tentativeGScore);
+                        
+                        const f = tentativeGScore + heuristic(neighbor, goal);
+                        const openNode = openSet.find(node => node.x === neighbor.x && node.y === neighbor.y);
+                        if (openNode) {
+                            openNode.f = f;
+                        } else {
+                           openSet.push({ ...neighbor, f });
+                        }
+                    }
+                }
+            }
+            return { path: [], cost: Infinity };
+        }
+        function heuristic(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
+        function reconstructPath(cameFrom, current) {
+            const totalPath = [current];
+            let tempCurrent = current;
+            while (cameFrom.has(`${tempCurrent.x},${tempCurrent.y}`)) {
+                tempCurrent = cameFrom.get(`${tempCurrent.x},${tempCurrent.y}`);
+                totalPath.unshift(tempCurrent);
+            }
+            return totalPath;
+        }
+        
+        // --- UI & Rendering ---
+        function createGrid() {
+            gameContainer.style.gridTemplateColumns = `repeat(${GRID_SIZE}, ${CELL_SIZE}px)`;
+            gameContainer.innerHTML = ''; // Clear previous grid
+            cellsCache = [];
+            for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.dataset.index = i;
+
+                const pathOverlay = document.createElement('div');
+                pathOverlay.classList.add('path-overlay');
+                cell.appendChild(pathOverlay);
+
+                const itemIcon = document.createElement('span');
+                itemIcon.classList.add('item-icon');
+                cell.appendChild(itemIcon);
+
+                const goalPointer = document.createElement('span');
+                goalPointer.classList.add('goal-pointer');
+                cell.appendChild(goalPointer);
+
+                const agentIcon = document.createElement('span');
+                agentIcon.classList.add('agent-icon');
+                cell.appendChild(agentIcon);
+
+                gameContainer.appendChild(cell);
+
+                cellsCache.push({
+                    cell: cell,
+                    pathOverlay: pathOverlay,
+                    itemIcon: itemIcon,
+                    goalPointer: goalPointer,
+                    agentIcon: agentIcon              
+                });
+            }
+            gameContainer.appendChild(focusMessageEl); // Re-append focus message
+            document.body.appendChild(pathCostTooltip); // Re-append tooltip
+            //cellsCache = [...gameContainer.querySelectorAll('.cell')];
+        }
+
+        function renderGame() {
+    handleResourceMouseOut(); // Clear any existing path overlays
+    cellsCache.forEach(cache => {
+        // ** THE FIX: Use direct references, not querySelector **
+        cache.agentIcon.textContent = '';
+        cache.itemIcon.textContent = '';
+        cache.goalPointer.textContent = '';
+        cache.cell.className = 'cell'; // Reset classes
+        cache.cell.style.cursor = 'default';
+        delete cache.cell.dataset.resourceIndex;
+    });
+
+    mud_patches.forEach(m => cellsCache[m.y * GRID_SIZE + m.x].cell.classList.add('mud'));
+    cellsCache[base.y * GRID_SIZE + base.x].itemIcon.textContent = '🏠';
+
+    resources.forEach((r, index) => {
+        const cache = cellsCache[r.y * GRID_SIZE + r.x];
+        cache.itemIcon.textContent = r.type === 'golden' ? '🌟' : '🌳';
+        cache.cell.style.cursor = 'pointer';
+        cache.cell.dataset.resourceIndex = index;
+    });
+
+    const agentIndex = agent.y * GRID_SIZE + agent.x;
+    const agentCache = cellsCache[agentIndex];
+    agentCache.agentIcon.textContent = '🚶';
+    if (agent.holding) {
+        agentCache.cell.classList.add(agent.holding.type === 'golden' ? 'holding-golden-cell' : 'holding-cell');
+        const angle = Math.atan2(base.y - agent.y, base.x - agent.x) * (180 / Math.PI);
+        agentCache.goalPointer.textContent = '➤';
+        agentCache.goalPointer.style.transform = `rotate(${angle}deg)`;
+    }
+}
+
+        function updateStats() {
+            scoreValueEl.textContent = score;
+            highScoreValueEl.textContent = highScore;
+            benchmarkScoreValueEl.textContent = benchmarkScore;
+            goalValueEl.textContent = MAX_COST;
+            stepsValueEl.textContent = stepCost;
+            costBarEl.style.width = `${(stepCost / MAX_COST) * 100}%`;
+        }
+
+        function handleResourceMouseOver(resource) {
+            if (!resource) return;
+    const { path, cost } = findPath({x: agent.x, y: agent.y}, {x: resource.x, y: resource.y});
+    if (path.length > 0) {
+        // This line is the fix: No more querySelector
+        path.forEach(p => cellsCache[p.y * GRID_SIZE + p.x].pathOverlay.classList.add('active'));
+        pathCostTooltip.textContent = `Cost: ${cost}`;
+        pathCostTooltip.style.opacity = '1';
+            }
+        }
+
+        function handleResourceMouseOut() {
+            if (hoveredResourceIndex === null) return;
+    hoveredResourceIndex = null;
+    // This line is also the fix: No more querySelector
+    cellsCache.forEach(cache => cache.pathOverlay.classList.remove('active'));
+    pathCostTooltip.style.opacity = '0';
+        }
+
+        function createDeliveryParticles() {
+            const baseRect = cellsCache[base.y * GRID_SIZE + base.x].cell.getBoundingClientRect();
+            for (let i = 0; i < 15; i++) {
+                const particle = document.createElement('div');
+                particle.classList.add('particle');
+                const angle = Math.random() * 2 * Math.PI;
+                const distance = Math.random() * 40 + 20;
+                particle.style.left = `${baseRect.left + baseRect.width / 2}px`;
+                particle.style.top = `${baseRect.top + baseRect.height / 2}px`;
+                particle.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
+                particle.style.setProperty('--dy', `${Math.sin(angle) * distance}px`);
+                particle.style.animationDuration = `${Math.random() * 0.4 + 0.4}s`;
+                document.body.appendChild(particle);
+                setTimeout(() => particle.remove(), 800);
+            }
+        }
+        
+        function moveAgent(dx, dy) { 
+            handleResourceMouseOut();
+            const newX=agent.x+dx,newY=agent.y+dy;
+            if(newX>=0&&newX<GRID_SIZE&&newY>=0&&newY<GRID_SIZE){
+                const onMud=mud_patches.some(m=>m.x===newX&&m.y===newY);
+                const cost=onMud?MUD_COST:GRASS_COST;stepCost+=cost;agent.x=newX;agent.y=newY;
+                if(onMud){playSound(sounds.moveMud,'C2');addEventLog(`Moved onto mud. <strong>Cost: -${cost}</strong>`,'cost-minus','🟫')}
+                else{playSound(sounds.moveGrass,'C4');addEventLog(`Moved onto grass. <strong>Cost: -${cost}</strong>`,'cost-minus','🟩')}
+            }
+        }
+        function handleAction() {
+    handleResourceMouseOut();
+    const agentCache = cellsCache[agent.y * GRID_SIZE + agent.x]; // <-- Use the cache object
+    if (agent.holding && agent.x === base.x && agent.y === base.y) {
+        const value = agent.holding.value;
+        const type = agent.holding.type;
+        const scoreBefore = score;
+        score += value;
+
+        if (scoreBefore < benchmarkScore && score >= benchmarkScore) {
+            addEventLog(`Target score of ${benchmarkScore} reached!`, 'target-reached', '🎯');
+            playSound(sounds.targetReached, 'E6', '8n');
+        }
+
+        addEventLog(`Delivered ${type} tree! <strong>Score: +${value}</strong>`, 'score-plus', '🏠');
+        playSound(sounds.deliver, 'G5', '8n');
+        agentCache.cell.classList.add('glow-animation'); // <-- USES CACHE.cell
+        createDeliveryParticles();
+        setTimeout(() => agentCache.cell.classList.remove('glow-animation'), 500); // <-- USES CACHE.cell
+        const deliveredType = agent.holding.type;
+        agent.holding = null;
+        const pos = getEmptyCell();
+        resources.push({ ...pos, type: deliveredType, value: deliveredType === 'golden' ? GOLDEN_TREE_VALUE : NORMAL_TREE_VALUE });
+    } else if (!agent.holding) {
+        const collectedIndex = resources.findIndex(r => r.x === agent.x && r.y === agent.y);
+        if (collectedIndex !== -1) {
+            agent.holding = resources[collectedIndex];
+            resources.splice(collectedIndex, 1);
+            const type = agent.holding.type;
+            const icon = type === 'golden' ? '🌟' : '🌳';
+            addEventLog(`Collected ${type} tree.`, 'action-info', icon);
+            playSound(type === 'golden' ? sounds.collectGolden : sounds.collectNormal, type === 'golden' ? 'C6' : 'A5');
+            agentCache.agentIcon.classList.add('shake-animation'); // <-- USES CACHE.agentIcon
+            setTimeout(() => agentCache.agentIcon.classList.remove('shake-animation'), 300); // <-- USES CACHE.agentIcon
+        }
+    }
+}
+        function endGame() {
+            isGameActive = false;
+            handleResourceMouseOut();
+            playSound(sounds.gameOver, 'C3', '1n');
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem(`highScore_${MAX_COST}`, highScore);
+                addEventLog(`New High Score: ${highScore}!`, 'action-info', '🏆');
+            }
+            addEventLog(`Budget reached! <strong>Final Score: ${score}</strong>`, 'action-info', '🏁');
+            focusMessageEl.querySelector('#focus-message-text').textContent = "Budget Reached!";
+            focusMessageEl.querySelector('#focus-message-subtext').textContent = `Final Score: ${score}. New game starting in 4s...`;
+            focusMessageEl.classList.remove('hidden');
+            setTimeout(restartGame, 4000);
+        }
+        function restartGame() {
+            episodeId++;
+            score = 0;
+            stepCost = 0;
+            isGameActive = true;
+            MAX_COST = parseInt(costBudgetInputEl.value, 10);
+            highScore = parseInt(localStorage.getItem(`highScore_${MAX_COST}`) || '0', 10);
+            benchmarkScore = calculateBenchmark(MAX_COST);
+            resetGameBoard();
+            updateStats();
+            focusMessageEl.classList.add('hidden');
+            eventLogEl.innerHTML = '';
+            addEventLog('New game started!', 'action-info', '🚀');
+        }
+        function resetGameBoard() { handleResourceMouseOut(); base = getSafeRandomPosition(); agent = { x: base.x, y: base.y, holding: null }; mud_patches = []; resources = []; generateMud(); generateResources(); renderGame(); }
+        
+        function addEventLog(message, type, icon) { const entry=document.createElement('div');entry.className=`event-entry ${type}`;entry.innerHTML=`<span>${icon}</span> <span>${message}</span>`;eventLogEl.prepend(entry);if(eventLogEl.children.length>100)eventLogEl.lastChild.remove();  while (eventLogEl.children.length > 100) {
+    eventLogEl.lastChild.remove();}}
+        function getCurrentState() { return { agent_pos: [agent.x, agent.y], holding: agent.holding ? agent.holding.type : 'none', base_pos: [base.x, base.y], normal_resources_pos: resources.filter(r => r.type === 'normal').map(r => [r.x, r.y]), golden_resources_pos: resources.filter(r => r.type === 'golden').map(r => [r.x, r.y]), mud_pos: mud_patches.map(m => [m.x, m.y]), remaining_cost: MAX_COST - stepCost }; }
+        function logAction(action, state, scoreBefore, costBefore) { 
+            stateLog.push({ id: currentLogId++, episode_id: episodeId, state: state, action: action, score: scoreBefore, cost: costBefore }); 
+            //document.getElementById('log-data').textContent = JSON.stringify(stateLog, null, 2); 
+        }
+        function clearLogs() { 
+            stateLog = []; 
+            currentLogId = 0; 
+            episodeId = 1; 
+            document.getElementById('log-data').textContent = ''; 
+            eventLogEl.innerHTML = ''; 
+        }
+        function downloadCSV() {
+            if (stateLog.length === 0) {
+                // We shouldn't use alert. Let's log to the event log instead.
+                addEventLog("No log data to download!", 'action-info', '⚠️');
+                return;
+            }
+            const headers = [
+                'episode_id', 'log_id', 'agent_x', 'agent_y', 'holding', 'base_x', 'base_y',
+                ...Array.from({ length: NUM_NORMAL_RESOURCES }, (_, i) => `norm_res_${i}_x`),
+                ...Array.from({ length: NUM_NORMAL_RESOURCES }, (_, i) => `norm_res_${i}_y`),
+                ...Array.from({ length: NUM_GOLDEN_RESOURCES }, (_, i) => `gold_res_${i}_x`),
+                ...Array.from({ length: NUM_GOLDEN_RESOURCES }, (_, i) => `gold_res_${i}_y`),
+                ...Array.from({ length: NUM_MUD_PATCHES }, (_, i) => `mud_${i}_x`),
+                ...Array.from({ length: NUM_MUD_PATCHES }, (_, i) => `mud_${i}_y`),
+                'remaining_cost', 'action', 'score', 'cost'
+            ];
+
+            const rows = stateLog.map(log => {
+                const state = log.state;
+                const holdingMap = { 'none': 0, 'normal': 1, 'golden': 2 };
+                const pad = (arr, len) => {
+                    const padded = [...arr];
+                    while (padded.length < len) {
+                        padded.push([-1, -1]);
+                    }
+                    return padded;
+                };
+                
+                const norm_res = pad(state.normal_resources_pos, NUM_NORMAL_RESOURCES);
+                const gold_res = pad(state.golden_resources_pos, NUM_GOLDEN_RESOURCES);
+                const mud = pad(state.mud_pos, NUM_MUD_PATCHES);
+
+                const rowData = [
+                    log.episode_id, log.id,
+                    state.agent_pos[0], state.agent_pos[1],
+                    holdingMap[state.holding],
+                    state.base_pos[0], state.base_pos[1],
+                    ...norm_res.map(p => p[0]), ...norm_res.map(p => p[1]),
+                    ...gold_res.map(p => p[0]), ...gold_res.map(p => p[1]),
+                    ...mud.map(p => p[0]), ...mud.map(p => p[1]),
+                    state.remaining_cost,
+                    log.action, log.score, log.cost
+                ];
+                return rowData.join(',');
+            });
+
+            const csvContent = "data:text/csv;charset=utf-8," + headers.join(',') + '\n' + rows.join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "game_logs.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --- Event Listeners & Initialization ---
+        function setupEventListeners() {
+            focusMessageEl.addEventListener("click", async () => {
+                // Only act if the game is not active
+                if (isGameActive) return;
+
+                // If Tone.js isn't running, try to start it.
+                if (Tone.context.state !== 'running') {
+                    try {
+                        await Tone.start();
+                        // Audio started successfully
+                        isMuted = false;
+                        muteButton.textContent = '🔊';
+                    } catch (err) {
+                        // Failed to start audio, run in muted mode
+                        isMuted = true;
+                        muteButton.textContent = '🔇';
+                    }
+                }
+                // Start the game regardless of audio success
+                restartGame();
+            });
+
+
+            muteButton.addEventListener('click', async () => {
+    if (isMuted) {
+        // We are trying to UN-MUTE
+        if (Tone.context.state !== 'running') {
+            // Audio isn't running, let's try to start it
+            try {
+                await Tone.start();
+                // Success!
+                isMuted = false;
+                muteButton.textContent = '🔊';
+            } catch (err) {
+                // Failed to start, stay muted
+                isMuted = true;
+                muteButton.textContent = '🔇';
+                console.error("Failed to start audio context on mute button click.", err);
+            }
+        } else {
+            // Audio is already running, just toggle the variable
+            isMuted = false;
+            muteButton.textContent = '🔊';
+        }
+    } else {
+        // We are trying to MUTE (This is easy)
+        isMuted = true;
+        muteButton.textContent = '🔇';
+    }
+});
+            document.getElementById('restart-button').addEventListener('click', restartGame);
+            document.getElementById('clear-logs-button').addEventListener('click', clearLogs);
+            document.getElementById('download-csv-button').addEventListener('click', downloadCSV);
+            
+            costBudgetInputEl.addEventListener('change', () => { 
+                MAX_COST = parseInt(costBudgetInputEl.value, 10);
+                benchmarkScore = calculateBenchmark(MAX_COST);
+                highScore = parseInt(localStorage.getItem(`highScore_${MAX_COST}`) || '0', 10); 
+                updateStats();
+            });
+
+            gameContainer.addEventListener('mouseover', (e) => {
+                if (!isGameActive) return;
+                const cell = e.target.closest('.cell');
+                if (cell && cell.dataset.resourceIndex !== undefined) {
+                    const resourceIndex = parseInt(cell.dataset.resourceIndex, 10);
+                    if (resources[resourceIndex] && hoveredResourceIndex !== resourceIndex) {
+                        handleResourceMouseOut();
+                        hoveredResourceIndex = resourceIndex;
+                        handleResourceMouseOver(resources[resourceIndex]);
+                    }
+                }
+            });
+
+            gameContainer.addEventListener('mouseout', (e) => {
+                if (!isGameActive) return;
+                const cell = e.target.closest('.cell');
+                if (cell && cell.dataset.resourceIndex !== undefined) {
+                    const rel = e.relatedTarget && e.relatedTarget.closest('.cell');
+                    if (!rel || rel.dataset.resourceIndex === undefined) {
+                        handleResourceMouseOut();
+                    }
+                }
+            });
+
+            gameContainer.addEventListener('mouseleave', () => {
+                handleResourceMouseOut();
+            });
+            
+            gameContainer.addEventListener('mousemove', (e) => {
+                if (!isGameActive || pathCostTooltip.style.opacity !== '1') return;
+                pathCostTooltip.style.left = `${e.clientX + 15}px`;
+                pathCostTooltip.style.top = `${e.clientY}px`;
+            });
+
+
+            window.addEventListener('keydown', (e) => {
+                if (!isGameActive) return;
+                const stateBefore = getCurrentState(), scoreBefore = score, costBefore = stepCost;
+                let action = -1;
+                switch (e.key) { case 'ArrowUp': action = 0; break; case 'ArrowDown': action = 1; break; case 'ArrowLeft': action = 2; break; case 'ArrowRight': action = 3; break; case ' ': action = 4; break; }
+                if (action === -1) return;
+                
+                e.preventDefault();
+                logAction(action, stateBefore, scoreBefore, costBefore);
+                
+                switch (action) { 
+                    case 0: moveAgent(0, -1); break; 
+                    case 1: moveAgent(0, 1); break; 
+                    case 2: moveAgent(-1, 0); break; 
+                    case 3: moveAgent(1, 0); break; 
+                    case 4: handleAction(); break; 
+                }
+                
+                updateStats(); 
+                renderGame();
+                
+                if(stepCost >= MAX_COST) endGame();
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            stateLog = []; currentLogId = 0; episodeId = 0; score = 0; stepCost = 0; isGameActive = false;
+            MAX_COST = parseInt(costBudgetInputEl.value, 10);
+            highScore = parseInt(localStorage.getItem(`highScore_${MAX_COST}`) || '0', 10);
+            benchmarkScore = calculateBenchmark(MAX_COST);
+            createGrid(); 
+            base = getSafeRandomPosition(); 
+            agent = { x: base.x, y: base.y, holding: null }; 
+            mud_patches = []; 
+            resources = []; 
+            generateMud(); 
+            generateResources(); 
+            renderGame();
+            updateStats();
+            setupEventListeners();
+            focusMessageEl.querySelector('#focus-message-text').textContent = "Click to Begin";
+            focusMessageEl.querySelector('#focus-message-subtext').textContent = "(This will enable audio)";
+            focusMessageEl.classList.remove('hidden');
+        });
+    </script>
+</body>
+</html>
+

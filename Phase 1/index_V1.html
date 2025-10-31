@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resource Gatherer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Recursive:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #2F3E46;
+            --primary-container: #354F52;
+            --secondary-container: #52796F;
+            --accent-color: #84A98C;
+            --text-color: #CAD2C5;
+            --text-muted-color: #A0AEC0;
+            --danger-color: #e94560;
+            --mud-color: #5C4033;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 2rem;
+            background-color: var(--bg-color);
+            font-family: 'Poppins', sans-serif;
+            color: var(--text-color);
+            box-sizing: border-box;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1400px;
+            display: flex;
+            flex-direction: column;
+            gap: 2.5rem;
+        }
+
+        header {
+            text-align: center;
+        }
+
+        header h1 {
+            font-family: 'Recursive', sans-serif;
+            font-size: 2.8rem;
+            font-weight: 700;
+            color: var(--text-color);
+            margin: 0;
+        }
+        
+        header p {
+            font-size: 1.1rem;
+            color: var(--text-muted-color);
+            margin-top: 0.5rem;
+        }
+
+        .main-content {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 2.5rem;
+            flex-wrap: wrap;
+        }
+
+        .game-area {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1.5rem;
+            background-color: var(--primary-container);
+            padding: 2rem;
+            border-radius: 16px;
+            border: 1px solid var(--secondary-container);
+        }
+        
+        .game-stats {
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            background-color: var(--bg-color);
+            padding: 1rem;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .stat {
+            font-size: 1rem;
+        }
+        
+        .stat-label {
+            font-size: 0.8rem;
+            color: var(--text-muted-color);
+            display: block;
+        }
+        
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--accent-color);
+        }
+
+        #game-container {
+            display: grid;
+            border: 2px solid var(--secondary-container);
+            position: relative;
+            background-color: #3B5249;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+
+        .cell {
+            width: 45px;
+            height: 45px;
+            border-right: 1px solid var(--primary-container);
+            border-bottom: 1px solid var(--primary-container);
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background-color 0.2s ease;
+            font-size: 28px;
+        }
+        
+        .cell.mud { background-color: var(--mud-color); }
+        .cell.holding-cell { background-color: rgba(246, 173, 85, 0.2); border-radius: 50%; }
+        .cell.holding-golden-cell { background-color: rgba(255, 215, 0, 0.25); border-radius: 50%; }
+
+        #controls { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+        .controls-row { display: flex; align-items: center; gap: 1.5rem; }
+        .button { padding: 0.6rem 1.2rem; border: none; font-family: 'Poppins', sans-serif; font-weight: 600; border-radius: 8px; cursor: pointer; transition: background-color 0.2s, transform 0.1s; }
+        .button:active { transform: scale(0.98); }
+        #restart-button { background-color: var(--accent-color); color: var(--bg-color); }
+        #restart-button:hover { background-color: #A4C3A9; }
+        
+        .cost-setting { display: flex; align-items: center; gap: 0.5rem; }
+        .cost-setting label { font-weight: 600; }
+        .cost-setting input { width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--secondary-container); background-color: var(--bg-color); color: var(--text-color); font-family: 'Poppins'; text-align: center; }
+
+        .log-button { background-color: var(--secondary-container); color: var(--text-color); }
+        .log-button:hover { background-color: var(--accent-color); }
+        
+        #clear-logs-button { background-color: var(--danger-color); color: white; }
+        #clear-logs-button:hover { background-color: #ff6b81; }
+
+        #game-rules { width: 100%; background-color: var(--bg-color); padding: 1rem 1.5rem; border-radius: 12px; }
+        #game-rules h2 { text-align: center; margin-top: 0; margin-bottom: 1rem; color: var(--text-color); font-size: 1.2rem; }
+        #game-rules ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.5rem 1.5rem; }
+        #game-rules li { font-size: 0.9rem; color: var(--text-muted-color); }
+        #game-rules li strong { color: var(--text-color); }
+
+        .log-area { flex-basis: 400px; flex-grow: 0; min-width: 350px; display: flex; flex-direction: column; gap: 1rem; }
+        .log-header { display: flex; justify-content: space-between; align-items: center; }
+        .log-header h2 { text-align: center; font-size: 1.5rem; font-weight: 600; color: var(--text-color); margin: 0; }
+        .log-header .button-group { display: flex; gap: 0.5rem; }
+        #log-data { background-color: #1c2b33; font-family: 'Roboto Mono', monospace; font-size: 0.85rem; padding: 1.5rem; border-radius: 16px; border: 1px solid var(--secondary-container); white-space: pre-wrap; word-wrap: break-word; overflow-y: auto; flex-grow: 1; min-height: 500px; }
+
+        #focus-message { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; background-color: rgba(47, 62, 70, 0.95); color: white; padding: 10px; font-size: 1.5rem; font-weight: 600; text-align: center; z-index: 10; border-radius: 8px; cursor: pointer; transition: opacity 0.3s ease; }
+        #focus-message.hidden { opacity: 0; pointer-events: none; }
+        #focus-message-subtext { font-size: 1rem; font-weight: 400; margin-top: 0.5rem; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>Resource Gatherer</h1>
+            <p>Play the game to generate a dataset for the DRL agent.</p>
+        </header>
+
+        <div class="main-content">
+            <div class="game-area">
+                <div class="game-stats">
+                    <div class="stat">
+                        <span class="stat-label">Score</span>
+                        <span id="score-value" class="stat-value">0</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Cost Budget</span>
+                        <span id="goal-value" class="stat-value">200</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Cost (Steps)</span>
+                        <span id="steps-value" class="stat-value">0</span>
+                    </div>
+                </div>
+                <div id="game-container">
+                    <div id="focus-message">
+                        <span id="focus-message-text">Click to Begin</span>
+                        <span id="focus-message-subtext"></span>
+                    </div>
+                </div>
+                <div id="controls">
+                     <div class="controls-row">
+                        <p><strong>Arrow Keys:</strong> Move</p>
+                        <p><strong>Spacebar:</strong> Action</p>
+                    </div>
+                     <div class="controls-row">
+                        <div class="cost-setting">
+                            <label for="cost-budget-input">Set Cost Budget:</label>
+                            <input type="number" id="cost-budget-input" value="200" min="50" max="1000" step="10">
+                        </div>
+                        <button id="restart-button" class="button">Start New Game</button>
+                    </div>
+                </div>
+                <div id="game-rules">
+                    <h2>Game Rules</h2>
+                    <ul>
+                        <li><strong>Goal:</strong> Maximize score within the <strong>Cost Budget</strong>.</li>
+                        <li><strong>Game Over:</strong> The game ends when <strong>Cost ≥ Budget</strong>.</li>
+                        <li><strong>Normal Tree (🌳):</strong> Delivers <strong>+1</strong> score.</li>
+                        <li><strong>Golden Tree (🌟):</strong> Delivers <strong>+5</strong> score.</li>
+                        <li><strong>Grass Tile:</strong> Movement costs <strong>1</strong> step.</li>
+                        <li><strong>Mud Tile (Brown):</strong> Movement costs <strong>3</strong> steps.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="log-area">
+                <div class="log-header">
+                    <h2>State-Action Logs</h2>
+                    <div class="button-group">
+                        <button id="download-csv-button" class="button log-button">Download CSV</button>
+                        <button id="clear-logs-button" class="button">Clear</button>
+                    </div>
+                </div>
+                <div id="log-data"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Configuration ---
+        const GRID_SIZE = 10;
+        const CELL_SIZE = 45;
+        const NUM_NORMAL_RESOURCES = 4;
+        const NUM_GOLDEN_RESOURCES = 1;
+        const NUM_MUD_PATCHES = 15;
+        const GRASS_COST = 1;
+        const MUD_COST = 3;
+        const NORMAL_TREE_VALUE = 1;
+        const GOLDEN_TREE_VALUE = 5;
+
+        // --- Game State ---
+        let agent, resources, mud_patches, base, stateLog, currentLogId, score, stepCost, isGameActive, episodeId;
+        let MAX_COST; // NEW: Dynamic cost budget
+        let cellsCache;
+
+        // --- UI Element References ---
+        const scoreValueEl = document.getElementById('score-value');
+        const goalValueEl = document.getElementById('goal-value');
+        const stepsValueEl = document.getElementById('steps-value');
+        const focusMessageEl = document.getElementById('focus-message');
+        const focusMessageTextEl = document.getElementById('focus-message-text');
+        const focusMessageSubtextEl = document.getElementById('focus-message-subtext');
+        const costBudgetInputEl = document.getElementById('cost-budget-input');
+
+        // --- Utility Functions ---
+        function getSafeRandomPosition() {
+            const min = 2, max = GRID_SIZE - 3;
+            return { x: Math.floor(Math.random() * (max - min + 1)) + min, y: Math.floor(Math.random() * (max - min + 1)) + min };
+        }
+
+        function getEmptyCell() {
+            let x, y;
+            do {
+                x = Math.floor(Math.random() * GRID_SIZE);
+                y = Math.floor(Math.random() * GRID_SIZE);
+            } while (isOccupied(x, y));
+            return { x, y };
+        }
+
+        function isOccupied(x, y, checkAgent = true) {
+            if (checkAgent && agent.x === x && agent.y === y) return true;
+            if (base.x === x && base.y === y) return true;
+            if (resources.some(r => r.x === x && r.y === y)) return true;
+            if (mud_patches.some(m => m.x === x && m.y === y)) return true;
+            return false;
+        }
+        
+        function generateMud() {
+            mud_patches = [];
+            for (let i = 0; i < NUM_MUD_PATCHES; i++) {
+                mud_patches.push(getEmptyCell());
+            }
+        }
+
+        function generateResources() {
+            resources = [];
+            for (let i = 0; i < NUM_NORMAL_RESOURCES; i++) {
+                const pos = getEmptyCell();
+                resources.push({ ...pos, type: 'normal', value: NORMAL_TREE_VALUE });
+            }
+            for (let i = 0; i < NUM_GOLDEN_RESOURCES; i++) {
+                const pos = getEmptyCell();
+                resources.push({ ...pos, type: 'golden', value: GOLDEN_TREE_VALUE });
+            }
+        }
+        
+        // --- Game Rendering and UI ---
+        function createGrid() {
+            const container = document.getElementById('game-container');
+            container.style.gridTemplateColumns = `repeat(${GRID_SIZE}, ${CELL_SIZE}px)`;
+            container.innerHTML = '';
+            for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                container.appendChild(cell);
+            }
+            container.appendChild(focusMessageEl);
+            cellsCache = document.querySelectorAll('.cell');
+        }
+
+        function renderGame() {
+            cellsCache.forEach(cell => {
+                cell.textContent = '';
+                cell.className = 'cell';
+            });
+            
+            mud_patches.forEach(m => cellsCache[m.y * GRID_SIZE + m.x].classList.add('mud'));
+            cellsCache[base.y * GRID_SIZE + base.x].textContent = '🏠';
+            resources.forEach(r => {
+                cellsCache[r.y * GRID_SIZE + r.x].textContent = r.type === 'golden' ? '🌟' : '🌳';
+            });
+            
+            const agentIndex = agent.y * GRID_SIZE + agent.x;
+            cellsCache[agentIndex].textContent = '🚶';
+            if (agent.holding) {
+                cellsCache[agentIndex].classList.add(agent.holding.type === 'golden' ? 'holding-golden-cell' : 'holding-cell');
+            }
+        }
+        
+        function updateStats() {
+            scoreValueEl.textContent = score;
+            goalValueEl.textContent = MAX_COST;
+            stepsValueEl.textContent = stepCost;
+        }
+
+        // --- Data Logging & Export ---
+        function getCurrentState() {
+            return {
+                agent_pos: [agent.x, agent.y],
+                holding: agent.holding ? agent.holding.type : 'none',
+                base_pos: [base.x, base.y],
+                normal_resources_pos: resources.filter(r => r.type === 'normal').map(r => [r.x, r.y]),
+                golden_resources_pos: resources.filter(r => r.type === 'golden').map(r => [r.x, r.y]),
+                mud_pos: mud_patches.map(m => [m.x, m.y]),
+                remaining_cost: MAX_COST - stepCost // NEW: Critical state feature
+            };
+        }
+
+        function logAction(action, state, scoreBefore, costBefore) {
+            stateLog.push({ 
+                id: currentLogId++, 
+                episode_id: episodeId,
+                state: state, 
+                action: action, 
+                score: scoreBefore, 
+                cost: costBefore 
+            });
+            updateLogDisplay();
+        }
+
+        function updateLogDisplay() {
+            const logElement = document.getElementById('log-data');
+            logElement.textContent = JSON.stringify(stateLog, null, 2);
+            logElement.scrollTop = logElement.scrollHeight;
+        }
+        
+        function clearLogs() {
+            stateLog = [];
+            currentLogId = 0;
+            episodeId = 1;
+            updateLogDisplay();
+        }
+
+        function downloadCSV() {
+            if (stateLog.length === 0) {
+                alert("No log data to download!");
+                return;
+            }
+
+            const headers = [
+                'episode_id', 'log_id', 'agent_x', 'agent_y', 'holding', 'base_x', 'base_y',
+                ...Array.from({length: NUM_NORMAL_RESOURCES}, (_, i) => `norm_res_${i}_x`),
+                ...Array.from({length: NUM_NORMAL_RESOURCES}, (_, i) => `norm_res_${i}_y`),
+                ...Array.from({length: NUM_GOLDEN_RESOURCES}, (_, i) => `gold_res_${i}_x`),
+                ...Array.from({length: NUM_GOLDEN_RESOURCES}, (_, i) => `gold_res_${i}_y`),
+                ...Array.from({length: NUM_MUD_PATCHES}, (_, i) => `mud_${i}_x`),
+                ...Array.from({length: NUM_MUD_PATCHES}, (_, i) => `mud_${i}_y`),
+                'remaining_cost', // NEW
+                'action', 'score', 'cost'
+            ];
+
+            const rows = stateLog.map(log => {
+                const state = log.state;
+                const holdingMap = { 'none': 0, 'normal': 1, 'golden': 2 };
+                const pad = (arr, len) => [...arr, ...Array(Math.max(0, len - arr.length)).fill([-1,-1])];
+
+                const norm_res = pad(state.normal_resources_pos, NUM_NORMAL_RESOURCES);
+                const gold_res = pad(state.golden_resources_pos, NUM_GOLDEN_RESOURCES);
+                const mud = pad(state.mud_pos, NUM_MUD_PATCHES);
+
+                return [
+                    log.episode_id, log.id,
+                    state.agent_pos[0], state.agent_pos[1], holdingMap[state.holding],
+                    state.base_pos[0], state.base_pos[1],
+                    ...norm_res.map(p => p[0]), ...norm_res.map(p => p[1]),
+                    ...gold_res.map(p => p[0]), ...gold_res.map(p => p[1]),
+                    ...mud.map(p => p[0]), ...mud.map(p => p[1]),
+                    state.remaining_cost, // NEW
+                    log.action, log.score, log.cost
+                ].join(',');
+            });
+
+            const csvContent = "data:text/csv;charset=utf-8," + headers.join(',') + '\n' + rows.join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "game_logs.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --- Game Logic ---
+        function moveAgent(dx, dy) {
+            const newX = agent.x + dx;
+            const newY = agent.y + dy;
+            if (newX >= 0 && newX < GRID_SIZE && newY >= 0 && newY < GRID_SIZE) {
+                const onMud = mud_patches.some(m => m.x === newX && m.y === newY);
+                stepCost += onMud ? MUD_COST : GRASS_COST;
+                agent.x = newX;
+                agent.y = newY;
+            }
+        }
+
+        function handleAction() {
+            if (agent.holding && agent.x === base.x && agent.y === base.y) {
+                score += agent.holding.value;
+                const deliveredType = agent.holding.type;
+                agent.holding = null;
+                const pos = getEmptyCell();
+                resources.push({ ...pos, type: deliveredType, value: deliveredType === 'golden' ? GOLDEN_TREE_VALUE : NORMAL_TREE_VALUE });
+            } else if (!agent.holding) {
+                const collectedIndex = resources.findIndex(r => r.x === agent.x && r.y === agent.y);
+                if (collectedIndex !== -1) {
+                    agent.holding = resources[collectedIndex];
+                    resources.splice(collectedIndex, 1);
+                }
+            }
+        }
+        
+        function endGame() {
+            isGameActive = false;
+            focusMessageTextEl.textContent = "Budget Reached!";
+            focusMessageSubtextEl.textContent = `Final Score: ${score}. New game starting in 6s...`;
+            focusMessageEl.classList.remove('hidden');
+            setTimeout(restartGame, 6000);
+        }
+
+        function restartGame() {
+            episodeId++;
+            score = 0;
+            stepCost = 0;
+            isGameActive = true;
+            MAX_COST = parseInt(costBudgetInputEl.value, 10);
+            resetGameBoard();
+            updateStats();
+            focusMessageEl.classList.add('hidden');
+        }
+        
+        function resetGameBoard() {
+            base = getSafeRandomPosition();
+            agent = { x: base.x, y: base.y, holding: null };
+            mud_patches = [];
+            resources = [];
+            generateMud();
+            generateResources();
+            renderGame();
+        }
+
+        // --- Event Listeners ---
+        function setupEventListeners() {
+            document.getElementById('game-container').addEventListener('click', () => {
+                if (isGameActive) return;
+                restartGame(); // Start the first game
+            });
+            
+            document.getElementById('restart-button').addEventListener('click', restartGame);
+            document.getElementById('clear-logs-button').addEventListener('click', clearLogs);
+            document.getElementById('download-csv-button').addEventListener('click', downloadCSV);
+            costBudgetInputEl.addEventListener('change', () => {
+                MAX_COST = parseInt(costBudgetInputEl.value, 10);
+                goalValueEl.textContent = MAX_COST;
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (!isGameActive) return;
+                
+                const stateBeforeAction = getCurrentState();
+                const scoreBeforeAction = score;
+                const costBeforeAction = stepCost;
+                let action = -1;
+
+                switch (e.key) {
+                    case 'ArrowUp': action = 0; break;
+                    case 'ArrowDown': action = 1; break;
+                    case 'ArrowLeft': action = 2; break;
+                    case 'ArrowRight': action = 3; break;
+                    case ' ': action = 4; break;
+                }
+
+                if (action === -1) return;
+                e.preventDefault();
+
+                logAction(action, stateBeforeAction, scoreBeforeAction, costBeforeAction);
+
+                switch (action) {
+                    case 0: moveAgent(0, -1); break;
+                    case 1: moveAgent(0, 1); break;
+                    case 2: moveAgent(-1, 0); break;
+                    case 3: moveAgent(1, 0); break;
+                    case 4: handleAction(); break;
+                }
+
+                updateStats();
+                renderGame();
+                
+                if(stepCost >= MAX_COST) {
+                    endGame();
+                }
+            });
+        }
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            stateLog = [];
+            currentLogId = 0;
+            episodeId = 1;
+            score = 0;
+            stepCost = 0;
+            isGameActive = false;
+            MAX_COST = parseInt(costBudgetInputEl.value, 10);
+
+            createGrid();
+            resetGameBoard();
+            updateStats();
+            setupEventListeners();
+            focusMessageTextEl.textContent = "Click to Begin";
+            focusMessageSubtextEl.textContent = "";
+            focusMessageEl.classList.remove('hidden');
+        });
+    </script>
+</body>
+</html>
